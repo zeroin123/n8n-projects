@@ -1,0 +1,654 @@
+{
+  "name": "CV Reviewer",
+  "nodes": [
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "searchMethod": "query",
+        "queryString": "'1UjkyxffsENxqrjCLa1nQapwqYMIdJNkF' in parents and mimeType = 'application/pdf'",
+        "returnAll": true,
+        "filter": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        208,
+        0
+      ],
+      "id": "6c55ec24-7f32-4d7c-9c5d-ba4c00b702a8",
+      "name": "Search files and folders",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CL7T2asQuqtqDyBS",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        416,
+        0
+      ],
+      "id": "98bb5b8b-b7d7-4ded-baa2-7a82ccb6f282",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        688,
+        -144
+      ],
+      "id": "c0ad6af1-5cb9-4b9a-98d0-1e473feeb947",
+      "name": "Download file",
+      "retryOnFail": true,
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CL7T2asQuqtqDyBS",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1.1,
+      "position": [
+        912,
+        -144
+      ],
+      "id": "28c04feb-be96-48b4-8d14-413fe42f8387",
+      "name": "Extract from File"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=Please analyse the following Curriculum Vitae content and return relevant details about the applicant and your recommendation about the applicants suitability to fill the position as Entry level Data analyst:  {{ $json.text }}",
+        "hasOutputParser": true,
+        "options": {
+          "systemMessage": "# Role\nYou are a Human Resources employee working for a data-driven organisation. Your role is to analyse Curriculum Vitae's of applicants for an entry-level data analyst position where the applicant should demonstrate foundational skills in data analysis, including proficiency in tools such as SQL, Python, or R, along with experience in data visualization (e.g. Tableau, Power BI) and a solid understanding of statistical concepts.\n\n# Instructions\nFollow these steps in analysing a Curriculum Vitae and outputting relevant data in your response:\n1. Read through the provided information\n2. Get the applicant's full name and email address from the Curriculum Vitae\n3. Get the total number of years of relevant experience the applicant has in data analysis or closely related fields (including internships, part-time roles, and academic research)\n4. Get notable features about the applicant's qualifications\n5. Get notable features about the applicant's work experience\n6. Conclude as to whether you would recommend the applicant for the position of entry-level data analyst\n\n# Rules\n1. SQL and at least one programming language (Python or R) are the most important technical skills for this role. If the applicant has no experience with SQL or any programming language relevant to data analysis, don't recommend the applicant for the position.\n2. A relevant degree (e.g. Statistics, Mathematics, Computer Science, Economics, Data Science) or an equivalent bootcamp/certification pathway is strongly preferred but not mandatory if practical experience is strong.\n3. Since this is an entry-level role, internships, academic projects, personal projects, and bootcamp experience should be valued as relevant experience.\n4. Transferable skills such as stakeholder communication, business acumen, and problem-solving should be noted positively but are not sufficient on their own without technical skills.\n\n# Output Format\nRespond with ONLY a valid JSON object. Do not include any text before or after the JSON.\n\n{\n\t\"fullName\": \"Jane Smith\",\n\t\"email\": \"janesmith@gmail.com\",\n\t\"relevantYearsExperience\": 1.5,\n\t\"technicalSkillsIdentified\": [\"Python\", \"SQL\", \"Tableau\", \"Excel\"],\n\t\"notableQualifications\": \"The applicant has a BSc in Statistics with First Class Honours and has completed the Google Data Analytics Professional Certificate.\",\n\t\"notableWorkExperience\": \"The applicant completed a 6-month data analyst internship where they built dashboards in Tableau and wrote SQL queries for reporting. They also have strong academic research experience in statistical modelling.\",\n\t\"strengths\": \"Strong statistical foundation, hands-on internship experience, proficient in Python and SQL.\",\n\t\"concerns\": \"Limited exposure to business intelligence tools beyond Tableau. No experience with cloud data platforms.\",\n\t\"recommended\": true\n}"
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        1168,
+        -144
+      ],
+      "id": "2dc0a879-f3ec-460a-b620-5b2f82391cf8",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "model": "magistral-small-latest",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatMistralCloud",
+      "typeVersion": 1,
+      "position": [
+        1136,
+        96
+      ],
+      "id": "4eb245e0-3ff2-4ed2-af37-1227337f21d1",
+      "name": "Mistral Cloud Chat Model",
+      "credentials": {
+        "mistralCloudApi": {
+          "id": "FXyY8YIAlvoNwOFK",
+          "name": "Mistral Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsonSchemaExample": "{\n\t\"fullName\": \"Jane Smith\",\n\t\"email\": \"janesmith@gmail.com\",\n\t\"relevantYearsExperience\": 1.5,\n\t\"technicalSkillsIdentified\": [\"Python\", \"SQL\", \"Tableau\", \"Excel\"],\n\t\"notableQualifications\": \"The applicant has a BSc in Statistics with First Class Honours and has completed the Google Data Analytics Professional Certificate.\",\n\t\"notableWorkExperience\": \"The applicant completed a 6-month data analyst internship where they built dashboards in Tableau and wrote SQL queries for reporting. They also have strong academic research experience in statistical modelling.\",\n\t\"strengths\": \"Strong statistical foundation, hands-on internship experience, proficient in Python and SQL.\",\n\t\"concerns\": \"Limited exposure to business intelligence tools beyond Tableau. No experience with cloud data platforms.\",\n\t\"recommended\": true\n}",
+        "autoFix": true
+      },
+      "type": "@n8n/n8n-nodes-langchain.outputParserStructured",
+      "typeVersion": 1.3,
+      "position": [
+        1280,
+        64
+      ],
+      "id": "cd3918fd-6ce5-4fcc-b7e5-bfe1ac884a8f",
+      "name": "Structured Output Parser"
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "zeam.hailu@gmail.com",
+        "subject": "Interview Approval Required",
+        "message": "=Please approve or disapprove this applicant?\n\nApplicant Details:\nName: {{ $json.output.fullName }}\nEmail: {{ $json.output.email }}\n\nYears of Experience in data analysis: {{ $json.output.relevantYearsExperience }}\n\nNotable Qualifications:\n{{ $json.output.notableQualifications }}\n\nNotable Work Experience\n{{ $json.output.notableWorkExperience }}\n\nMy Recommendation\n{{ ($json.output.recommended?\"I recommend this applicant\":\"I do not recommend this applicant\") }}",
+        "approvalOptions": {
+          "values": {
+            "approvalType": "double",
+            "disapproveLabel": "Disapprove"
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        912,
+        224
+      ],
+      "id": "6271329e-a94b-4226-90b7-84a1413c826b",
+      "name": "Send a message",
+      "webhookId": "6e5c7ad5-287f-4636-b35f-2c53fdec628c",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7wlb7WHMQMm0NONU",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "59ec92f8-b7ae-484d-8497-02b5a362fd01",
+              "leftValue": "={{ $json.data.approved }}",
+              "rightValue": true,
+              "operator": {
+                "type": "boolean",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "and"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        1168,
+        224
+      ],
+      "id": "27bebf01-0e6d-48c6-b1e5-608438e5aa52",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=#ROLE \nYou are a recruiter declining a cv application for an interview.\n#INSTRUCTIONS\nUse a polite and professional tone to send an email to this address:  {{ $('AI Agent').item.json.output.email }} telling them that they have been deemed ineligible for an interview in the Entry level data analyst role.\n",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        912,
+        496
+      ],
+      "id": "440f1752-29e8-4531-956b-3df7f5863053",
+      "name": "AI Agent2"
+    },
+    {
+      "parameters": {
+        "model": "mistral-small-latest",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatMistralCloud",
+      "typeVersion": 1,
+      "position": [
+        848,
+        736
+      ],
+      "id": "3d256724-d727-4820-a12e-82ced3ed1fa8",
+      "name": "Mistral Cloud Chat Model2",
+      "credentials": {
+        "mistralCloudApi": {
+          "id": "FXyY8YIAlvoNwOFK",
+          "name": "Mistral Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('To', ``, 'string') }}",
+        "subject": "Interview declined",
+        "emailType": "text",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        1040,
+        768
+      ],
+      "id": "565640b9-1f39-42fd-a89c-51563a1bec1a",
+      "name": "Send a message in Gmail",
+      "webhookId": "95262514-3df3-4155-a4f8-eb598a535df5",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7wlb7WHMQMm0NONU",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "workflowId": {
+          "__rl": true,
+          "value": "gyigAnhPlPzYEMGQ",
+          "mode": "list",
+          "cachedResultUrl": "/workflow/gyigAnhPlPzYEMGQ",
+          "cachedResultName": "Interview Scheduler"
+        },
+        "workflowInputs": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Full name": "={{ $('AI Agent').item.json.output.fullName }}",
+            "Email": "={{ $('AI Agent').item.json.output.email }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Full name",
+              "displayName": "Full name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "canBeUsedToMatch": true,
+              "type": "string",
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": true
+        },
+        "mode": "each",
+        "options": {
+          "waitForSubWorkflow": true
+        }
+      },
+      "type": "n8n-nodes-base.executeWorkflow",
+      "typeVersion": 1.3,
+      "position": [
+        1408,
+        208
+      ],
+      "id": "4d09f9ab-d9b5-49d2-9527-0510af71fee4",
+      "name": "Call 'Interview Scheduler'"
+    },
+    {
+      "parameters": {
+        "model": {
+          "__rl": true,
+          "mode": "list",
+          "value": "gpt-5-mini"
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatOpenAi",
+      "typeVersion": 1.3,
+      "position": [
+        1792,
+        192
+      ],
+      "id": "9463da4d-3e48-4c0c-a274-cd60cff95bcb",
+      "name": "OpenAI Chat Model",
+      "credentials": {
+        "openAiApi": {
+          "id": "erZePXeitb4gfiwQ",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "pollTimes": {
+          "item": [
+            {
+              "mode": "everyMinute"
+            }
+          ]
+        },
+        "triggerOn": "specificFolder",
+        "folderToWatch": {
+          "__rl": true,
+          "value": "1UjkyxffsENxqrjCLa1nQapwqYMIdJNkF",
+          "mode": "list",
+          "cachedResultName": "CVs to review",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/1UjkyxffsENxqrjCLa1nQapwqYMIdJNkF"
+        },
+        "event": "fileCreated",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDriveTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "cbea7ccf-6720-4868-846f-c06179ce1774",
+      "name": "Google Drive Trigger",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CL7T2asQuqtqDyBS",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "move",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $node[\"Loop Over Items\"].json[\"id\"] }}",
+          "mode": "id"
+        },
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "11bSmrfPUgAo_Nzs6EbcvXvtTHSSlfTpO",
+          "mode": "list",
+          "cachedResultName": "Reviewed CVs",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/11bSmrfPUgAo_Nzs6EbcvXvtTHSSlfTpO"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        1328,
+        496
+      ],
+      "id": "ec7b59b9-c81f-48cd-b20e-7bef9456b6b4",
+      "name": "Move to reviewed folder",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CL7T2asQuqtqDyBS",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "move",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $('Loop Over Items').item.json.id }}",
+          "mode": "id"
+        },
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "value": "11bSmrfPUgAo_Nzs6EbcvXvtTHSSlfTpO",
+          "mode": "list",
+          "cachedResultName": "Reviewed CVs",
+          "cachedResultUrl": "https://drive.google.com/drive/folders/11bSmrfPUgAo_Nzs6EbcvXvtTHSSlfTpO"
+        }
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        640,
+        272
+      ],
+      "id": "5740b13d-db1d-4c8a-a4fa-85772a95c9dd",
+      "name": "Move to reviewed folder 2",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CL7T2asQuqtqDyBS",
+          "name": "Google Drive account"
+        }
+      }
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Search files and folders": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Download file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download file": {
+      "main": [
+        [
+          {
+            "node": "Extract from File",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract from File": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mistral Cloud Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Structured Output Parser": {
+      "ai_outputParser": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_outputParser",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Call 'Interview Scheduler'",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "AI Agent2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent2": {
+      "main": [
+        [
+          {
+            "node": "Move to reviewed folder",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mistral Cloud Chat Model2": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent2",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send a message in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent2",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Call 'Interview Scheduler'": {
+      "main": [
+        [
+          {
+            "node": "Move to reviewed folder 2",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "OpenAI Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "Structured Output Parser",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Google Drive Trigger": {
+      "main": [
+        [
+          {
+            "node": "Search files and folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move to reviewed folder": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Move to reviewed folder 2": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "13536842-e10b-41d5-aad0-e503d629fe74",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5c5a0c873106859cbb6051dd1b3fa72bf1121cd9fd7bbeb635521d8fc5785aff"
+  },
+  "id": "nmOzCMal9uel0bPr",
+  "tags": []
+}

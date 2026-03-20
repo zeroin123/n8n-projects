@@ -1,0 +1,205 @@
+{
+  "name": "PanicApp Registration",
+  "nodes": [
+    {
+      "parameters": {
+        "formTitle": "User registration",
+        "formDescription": "Registered users can request Emergency responses using WhatsApp",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "First name",
+              "placeholder": "First name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Last name",
+              "placeholder": "Last name",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Email",
+              "fieldType": "email",
+              "placeholder": "Email address",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Sub-City",
+              "placeholder": "Address 1",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "House number",
+              "placeholder": "Address 2",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "WhatsApp number",
+              "placeholder": "WhatsApp number",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        0,
+        0
+      ],
+      "id": "001aa96c-252e-42fb-a474-7f14df191f33",
+      "name": "On form submission",
+      "webhookId": "bcd085a8-1009-43d2-ba39-814b465ab46a"
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "17f_NjbpZfyLlP1MJmicHfyMeAVxyUOtoEmOHsOybRyc",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/17f_NjbpZfyLlP1MJmicHfyMeAVxyUOtoEmOHsOybRyc/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Fist name": "={{ $json['First name'] }}",
+            "Last name": "={{ $json['Last name'] }}",
+            "Email": "={{ $json.Email }}",
+            "WhatsApp number": "={{ $json['WhatsApp number'] }}",
+            "Sub-City": "={{ $json['Sub-City'] }}",
+            "House number": "={{ $json['House number'] }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "Fist name",
+              "displayName": "Fist name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Last name",
+              "displayName": "Last name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Email",
+              "displayName": "Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Sub-City",
+              "displayName": "Sub-City",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "House number",
+              "displayName": "House number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "WhatsApp number",
+              "displayName": "WhatsApp number",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        208,
+        0
+      ],
+      "id": "0fe2caff-6060-44ae-a2fd-f26e17103fac",
+      "name": "Append row in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ILQr6ZHHAiQE5Bs6",
+          "name": "Google Sheets account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "On form submission": [
+      {
+        "json": {
+          "First name": "zeamanuel",
+          "Last name": "tesfaye",
+          "Email": "zeam.hailu@gmail.com",
+          "Sub-City": "weyra sefer",
+          "House number": "120",
+          "WhatsApp number": "+251975330176",
+          "submittedAt": "2026-03-20T10:11:55.678-04:00",
+          "formMode": "test"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Append row in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "5ae57761-4b81-4489-8445-45f6d1093d1f",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5c5a0c873106859cbb6051dd1b3fa72bf1121cd9fd7bbeb635521d8fc5785aff"
+  },
+  "id": "LwSxGnjXX5CAkDH9",
+  "tags": []
+}

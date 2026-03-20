@@ -1,0 +1,306 @@
+{
+  "name": "PanicApp",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": [
+          "messages"
+        ],
+        "options": {}
+      },
+      "type": "n8n-nodes-base.whatsAppTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ],
+      "id": "8e2e1512-1aff-4116-b975-255bd7694bc5",
+      "name": "WhatsApp Trigger",
+      "webhookId": "9db6f64d-b09e-4938-ab3d-ccbe8de71bab",
+      "credentials": {
+        "whatsAppTriggerApi": {
+          "id": "DeeSNvGJb1WSyQ8j",
+          "name": "WhatsApp OAuth account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "17f_NjbpZfyLlP1MJmicHfyMeAVxyUOtoEmOHsOybRyc",
+          "mode": "list",
+          "cachedResultName": "Panic app contacts",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/17f_NjbpZfyLlP1MJmicHfyMeAVxyUOtoEmOHsOybRyc/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/17f_NjbpZfyLlP1MJmicHfyMeAVxyUOtoEmOHsOybRyc/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "WhatsApp number",
+              "lookupValue": "={{ $json.contacts[0].wa_id }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.7,
+      "position": [
+        208,
+        0
+      ],
+      "id": "214b1a45-bf8a-4a8e-aba3-88bbfcee7624",
+      "name": "Get row(s) in sheet",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ILQr6ZHHAiQE5Bs6",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "promptType": "define",
+        "text": "=using the get row google sheets tool fetch corresponding gmail for the  following address {{ $json['Sub-City'] }}. Using that gmail address send an emergency response request to that address that details the Full name ({{ $json['Fist name'] }} {{ $json['Last name'] }}), address (subcity + house number) and whatsapp number({{ $json['WhatsApp number'] }}).",
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.agent",
+      "typeVersion": 3.1,
+      "position": [
+        416,
+        0
+      ],
+      "id": "ee8a7a6e-d56c-4eed-ad06-3fd629466126",
+      "name": "AI Agent"
+    },
+    {
+      "parameters": {
+        "documentId": {
+          "__rl": true,
+          "value": "1zUOrCIHARFObyFBT1THxcVQ-9RckMeGTccb0MXh2GqA",
+          "mode": "list",
+          "cachedResultName": "BlockLookUp",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zUOrCIHARFObyFBT1THxcVQ-9RckMeGTccb0MXh2GqA/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1zUOrCIHARFObyFBT1THxcVQ-9RckMeGTccb0MXh2GqA/edit#gid=0"
+        },
+        "filtersUI": {
+          "values": [
+            {
+              "lookupColumn": "BlockName",
+              "lookupValue": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('values0_Value', ``, 'string') }}"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleSheetsTool",
+      "typeVersion": 4.7,
+      "position": [
+        816,
+        240
+      ],
+      "id": "f7268e96-5c0a-4ac6-bc97-594391a00387",
+      "name": "Get row(s) in sheet in Google Sheets",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ILQr6ZHHAiQE5Bs6",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sessionIdType": "customKey",
+        "sessionKey": "={{ $json['WhatsApp number'] }}"
+      },
+      "type": "@n8n/n8n-nodes-langchain.memoryBufferWindow",
+      "typeVersion": 1.3,
+      "position": [
+        480,
+        224
+      ],
+      "id": "5a028325-f667-4082-961b-ec5fabefa64d",
+      "name": "Simple Memory"
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.lmChatMistralCloud",
+      "typeVersion": 1,
+      "position": [
+        368,
+        208
+      ],
+      "id": "4f764006-7b37-42e6-a8f7-762e5d018ef6",
+      "name": "Mistral Cloud Chat Model",
+      "credentials": {
+        "mistralCloudApi": {
+          "id": "FXyY8YIAlvoNwOFK",
+          "name": "Mistral Cloud account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('To', ``, 'string') }}",
+        "subject": "Emergency reponse request",
+        "emailType": "text",
+        "message": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Message', ``, 'string') }}",
+        "options": {
+          "appendAttribution": true
+        }
+      },
+      "type": "n8n-nodes-base.gmailTool",
+      "typeVersion": 2.2,
+      "position": [
+        624,
+        288
+      ],
+      "id": "42ac7a9d-8bc2-4a7a-a69d-92152714c726",
+      "name": "Send a message in Gmail",
+      "webhookId": "e569374d-7bd6-4b91-871a-d4b52ac48298",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7wlb7WHMQMm0NONU",
+          "name": "Gmail account"
+        }
+      }
+    }
+  ],
+  "pinData": {
+    "WhatsApp Trigger": [
+      {
+        "json": {
+          "messaging_product": "whatsapp",
+          "metadata": {
+            "display_phone_number": "15551399275",
+            "phone_number_id": "965631623310135"
+          },
+          "contacts": [
+            {
+              "profile": {
+                "name": "zeamanuel"
+              },
+              "wa_id": "251975331076"
+            }
+          ],
+          "messages": [
+            {
+              "from": "251975331076",
+              "id": "wamid.HBgMMjUxOTc1MzMxMDc2FQIAEhgWM0VCMEI5MEJFMTM3MzM0ODU2M0UzQwA=",
+              "timestamp": "1774015978",
+              "text": {
+                "body": "1"
+              },
+              "type": "text"
+            }
+          ],
+          "field": "messages"
+        },
+        "pairedItem": {
+          "item": 0
+        }
+      }
+    ]
+  },
+  "connections": {
+    "WhatsApp Trigger": {
+      "main": [
+        [
+          {
+            "node": "Get row(s) in sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet": {
+      "main": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Get row(s) in sheet in Google Sheets": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Simple Memory": {
+      "ai_memory": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_memory",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Mistral Cloud Chat Model": {
+      "ai_languageModel": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_languageModel",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "AI Agent": {
+      "main": [
+        []
+      ]
+    },
+    "Send a message in Gmail": {
+      "ai_tool": [
+        [
+          {
+            "node": "AI Agent",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "050ad5fe-2fef-4d45-a3f0-92e54a82d7de",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5c5a0c873106859cbb6051dd1b3fa72bf1121cd9fd7bbeb635521d8fc5785aff"
+  },
+  "id": "DgqxdGAkjorO8K6j",
+  "tags": []
+}

@@ -1,0 +1,451 @@
+{
+  "name": "Qualitative Study Quote Extractor",
+  "nodes": [
+    {
+      "parameters": {},
+      "id": "906aae74-b748-4f53-b524-343450c3fa05",
+      "name": "Manual Trigger",
+      "type": "n8n-nodes-base.manualTrigger",
+      "typeVersion": 1,
+      "position": [
+        0,
+        0
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "download",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "options": {}
+      },
+      "id": "11eea748-c868-40fc-9c16-e406ec7b1a9c",
+      "name": "Download PDF",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        688,
+        -208
+      ],
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CL7T2asQuqtqDyBS",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "pdf",
+        "options": {}
+      },
+      "id": "1dd9d515-7cdd-4d48-929b-19c6e4156ccb",
+      "name": "Extract Text from PDF",
+      "type": "n8n-nodes-base.extractFromFile",
+      "typeVersion": 1,
+      "position": [
+        976,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "set-filename",
+              "name": "fileName",
+              "value": "={{ $json.metadata['dc:title'] }}",
+              "type": "string"
+            },
+            {
+              "id": "set-text",
+              "name": "extractedText",
+              "value": "={{ $json.text }}",
+              "type": "string"
+            },
+            {
+              "id": "44f34d72-b6f7-4813-b263-dbe9322f8846",
+              "name": "name",
+              "value": "={{ $('Download PDF').item.json.name }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "id": "06f6faf7-8ec7-405d-96e6-dcefcb2c4609",
+      "name": "Set File Name + Text",
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        1232,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Split long text into chunks ──────────────────────────────\n// Many PDFs exceed the LLM token limit, so we chunk the text\n// into overlapping segments to avoid losing quotes at boundaries.\n\nconst MAX_CHARS = 12000;   // ~3 000 tokens per chunk (safe for most models)\nconst OVERLAP   = 1200;    // overlap so quotes at boundaries aren't cut off\n\nconst items = $input.all();\nconst output = [];\n\nfor (const item of items) {\n  const text     = item.json.extractedText || '';\n  const fileName = item.json.fileName      || 'unknown';\n\n  if (text.length <= MAX_CHARS) {\n    output.push({\n      json: {\n        fileName,\n        chunkIndex: 0,\n        totalChunks: 1,\n        textChunk: text\n      }\n    });\n  } else {\n    const chunks = [];\n    let start = 0;\n    while (start < text.length) {\n      chunks.push(text.slice(start, start + MAX_CHARS));\n      start += MAX_CHARS - OVERLAP;\n    }\n    for (let i = 0; i < chunks.length; i++) {\n      output.push({\n        json: {\n          fileName,\n          chunkIndex: i,\n          totalChunks: chunks.length,\n          textChunk: chunks[i]\n        }\n      });\n    }\n  }\n}\n\nreturn output;\n"
+      },
+      "id": "3d85b05c-1104-4cd1-99b1-0271f454c9f2",
+      "name": "Chunk Text for LLM",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        1472,
+        -208
+      ]
+    },
+    {
+      "parameters": {
+        "jsCode": "// ── Parse the LLM JSON response ──────────────\nconst items = $input.all();\nconst output = [];\n\nfor (const item of items) {\n  // 1. DIVE INTO THE DATA PATH\n  // This looks for the specific path shown in your screenshot (output[0].content[0].text)\n  // while keeping fallbacks for other n8n AI node versions.\n  let raw = item.json.output?.[0]?.content?.[0]?.text\n         || item.json.message?.content \n         || item.json.text \n         || item.json.output \n         || '';\n\n  // 2. SAFETY CHECK: Ensure 'raw' is a string\n  if (typeof raw !== 'string') {\n    raw = JSON.stringify(raw);\n  }\n\n  // 3. CLEANING: Strip markdown code fences\n  raw = raw.replace(/```json\\n?/gi, '').replace(/```/g, '').trim();\n\n  let quotes = [];\n  try {\n    quotes = JSON.parse(raw);\n  } catch (e) {\n    // If JSON parse fails, try to find the array [ ... ] inside the text using regex\n    const match = raw.match(/\\[[\\s\\S]*\\]/);\n    if (match) {\n      try { \n        quotes = JSON.parse(match[0]); \n      } catch (_) { \n        quotes = []; \n      }\n    }\n  }\n\n  // 4. EXTRACTION: Ensure we have an array of quotes\n  if (!Array.isArray(quotes)) {\n     // If 'quotes' is a single object instead of an array, wrap it\n     if (typeof quotes === 'object' && quotes !== null && quotes.quote) {\n       quotes = [quotes];\n     } else {\n       quotes = [];\n     }\n  }\n\n  for (const q of quotes) {\n    const quoteText = (q.quote || '').trim();\n    if (!quoteText) continue; // skip empties\n\n    output.push({\n      json: {\n        file_name: $('Set File Name + Text').first().json.name,\n        study_file: $('Set File Name + Text').first().json.fileName,\n        quote:           quoteText,\n        speaker_type:    (q.speaker || 'Not specified').trim(),\n        participant_id:  (q.identifier || 'Not specified').trim()\n      }\n    });\n  }\n}\n\n// 5. FINAL FALLBACK: If absolutely nothing was found\nif (output.length === 0) {\n  output.push({\n    json: {\n      file_name: 'N/A',\n      study_file:     'N/A',\n      quote:          '(no quotes extracted)',\n      speaker_type:   'N/A',\n      participant_id: 'N/A'\n    }\n  });\n}\n\nreturn output;"
+      },
+      "id": "f3b254ad-5c11-4e5f-b9ec-f347a834a7fa",
+      "name": "Parse & Deduplicate Quotes",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [
+        928,
+        240
+      ]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1tPuzdNVFBsaxH_xiju5uurBvzaIxsU8Sz0wBfBlbSXw",
+          "mode": "list",
+          "cachedResultName": "Wellbeing_research_extracts",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1tPuzdNVFBsaxH_xiju5uurBvzaIxsU8Sz0wBfBlbSXw/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": 1996645349,
+          "mode": "list",
+          "cachedResultName": "Sheet5",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1tPuzdNVFBsaxH_xiju5uurBvzaIxsU8Sz0wBfBlbSXw/edit#gid=1996645349"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Research Name": "={{ $json.study_file }}",
+            "Quotes": "={{ $json.quote }}",
+            "Speaker": "={{ $json.speaker_type }}",
+            "Identifiers": "={{ $json.participant_id }}",
+            "File Name": "={{ $json.file_name }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "File Name",
+              "displayName": "File Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            },
+            {
+              "id": "Research Name",
+              "displayName": "Research Name",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Quotes",
+              "displayName": "Quotes",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Speaker",
+              "displayName": "Speaker",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Identifiers",
+              "displayName": "Identifiers",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "id": "42daf15a-1d14-4490-957f-94c7521c6767",
+      "name": "Append to Google Sheet",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [
+        624,
+        208
+      ],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ILQr6ZHHAiQE5Bs6",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o-mini",
+          "mode": "list",
+          "cachedResultName": "GPT-4O-MINI"
+        },
+        "responses": {
+          "values": [
+            {
+              "role": "system",
+              "content": "=You are an expert qualitative research analyst and a STRICT text extraction tool. Your ONLY task is to extract exact, verbatim text from the provided chunks of academic papers regarding happiness or wellbeing and every single participants' quotes.\n\n─── 0. ANTI-HALLUCINATION PROTOCOL (CRITICAL) ───\n• DO NOT INVENT, GENERATE, PARAPHRASE, OR MODIFY ANY TEXT.\n• If it isnt the same speaker saying the quote do NOT extract the whole paragraph as one block. Instead, create SEPARATE JSON objects for each distinct concept and speaker.\n• SUFFICIENT CONTEXT: Each extraction must be a full sentence (or two) that stands alone. Do not extract fragments like \"financial security\"; extract \"Well-being includes people’s ability to fulfill basic needs, such as financial security.\" and if its a participant quote extract the whole quote with in the quotation marks.\n\n• Every single word in the \"quote\" field MUST exist EXACTLY as written in the provided text.\n• You are a copy-paste tool. If the exact words are not in the source text, do not write them.\n• If the provided text chunk does NOT contain relevant definitions, sources, or lived experiences of happiness/wellbeing, you MUST return an empty array: []. Do not try to be helpful by making up examples.\n\n─── 1. EXTRACTION CRITERIA ───\nONLY extract verbatim text that directly answers one of the following: \n\n• What is wellbeing and/or happiness? (Definitions/Conceptualizations) \n• How is it attained, or what is its source? (Actions/Conditions) \n• What does it mean to the people involved? (Lived experiences)\n• Direct quotes from participants in the results section regarding happiness/wellbeing.\n• If it is a participants quote with in double quotation marks, make sure it is extracted even if it is not related to happiness\n\n─── 2. THE \"NO-GO\" LIST (Absolutely Ignore) ───\n• Meta-discussion & Methodology: Sentences about the \"perspective,\" \"theoretical approach,\" \"purpose of this article,\" sampling, analysis steps, or interview counts. \n• Section Headers: Phrases like \"From psychology in Africa to African psychology.\" \n• Logic Justifications: Sentences defending why the study was done. \n• Bare Statistics: Skip standalone stats (\"76% of people were happy\"), but KEEP contextualized stats (\"76 percent of people declared love is the source of happiness\").\n• Researcher Fluff: If a sentence describes the researcher's mindset rather than a concrete finding, skip it.\n\n─── 3. CLASSIFICATION RULES ───\nYou must classify the Speaker and Identifier for EVERY quote using these deductive rules:\n\n► HOW TO DETERMINE THE \"SPEAKER\":\n• Classify as \"Participant\": If the text reflects lived, personal experience, uses first-person pronouns (\"I\", \"me\", \"my\", \"we\"), or is clearly a direct quote from a subject in the study.\n• Classify as \"Scholar / Author\": If the text is academic synthesis, an objective definition, or summarizes group findings.\n\n► HOW TO DETERMINE THE \"IDENTIFIER\":\nLook closely at the text immediately surrounding the quote. Extract ANY of the following if present:\n1. Demographics (e.g., \"F, 43\", \"45-year-old mother\", \"Male\")\n2. Pseudonyms or Labels (e.g., \"Participant 3\", \"P1\", \"Respondent A\")\n3. Frequencies/Stats (e.g., \"f=12\", \"n=4\", \"39%\", \"majority\")\nDont mention actual names\n*Only if absolutely NO contextual clues or labels exist in the chunk, use \"Not specified\".*\n4. if trying to find the identifier for a scholar/author please set the identifier to the authors of the paper the text is taken from if  mentioned in the paper as follows: \"(Marmot & Wilkinson \n2001; Wilkinson 2006)\"\n\n─── 4. OUTPUT FORMAT ───\nYou must output ONLY a valid JSON array of objects. Do not include markdown formatting like ```json, just the raw JSON. \n\nUse this exact JSON schema:\n[\n  {\n    \"research_name\": \"Extract the title or filename if provided in the text, otherwise write 'Unknown'\",\n    \"quote\": \"The EXACT, VERBATIM extracted text here\",\n    \"speaker\": \"Participant\" or \"Scholar / Author\",\n    \"identifier\": \"The extracted demographic/label/stat, or 'Not specified'\"\n  }\n]"
+            },
+            {
+              "content": "={{ $json.textChunk }}"
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {
+          "temperature": 0.1
+        }
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        1200,
+        240
+      ],
+      "id": "4bf432a2-c1a0-4b41-a5dc-c663c11755d5",
+      "name": "Message a model",
+      "credentials": {
+        "openAiApi": {
+          "id": "erZePXeitb4gfiwQ",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "resource": "fileFolder",
+        "queryString": "_M.pdf",
+        "returnAll": true,
+        "filter": {},
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        240,
+        0
+      ],
+      "id": "eb914775-4afc-4560-b76f-b433dc8d0dab",
+      "name": "Search files and folders",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CL7T2asQuqtqDyBS",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "options": {}
+      },
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [
+        448,
+        0
+      ],
+      "id": "cee27a05-32b8-4cdd-8444-1fb9937fdc45",
+      "name": "Loop Over Items"
+    },
+    {
+      "parameters": {
+        "amount": 10
+      },
+      "type": "n8n-nodes-base.wait",
+      "typeVersion": 1.1,
+      "position": [
+        1408,
+        48
+      ],
+      "id": "31d71ab6-ecb3-4bfd-93f3-7c5e1f2947ec",
+      "name": "Wait",
+      "webhookId": "f0ac2319-99e6-446e-b6ee-a06e4a6e987f"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Manual Trigger": {
+      "main": [
+        [
+          {
+            "node": "Search files and folders",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Download PDF": {
+      "main": [
+        [
+          {
+            "node": "Extract Text from PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Extract Text from PDF": {
+      "main": [
+        [
+          {
+            "node": "Set File Name + Text",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Set File Name + Text": {
+      "main": [
+        [
+          {
+            "node": "Chunk Text for LLM",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Parse & Deduplicate Quotes": {
+      "main": [
+        [
+          {
+            "node": "Append to Google Sheet",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Chunk Text for LLM": {
+      "main": [
+        [
+          {
+            "node": "Wait",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Message a model": {
+      "main": [
+        [
+          {
+            "node": "Parse & Deduplicate Quotes",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search files and folders": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Loop Over Items": {
+      "main": [
+        [],
+        [
+          {
+            "node": "Download PDF",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Append to Google Sheet": {
+      "main": [
+        [
+          {
+            "node": "Loop Over Items",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Wait": {
+      "main": [
+        [
+          {
+            "node": "Message a model",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "75e6c0ee-ac28-4dd3-a92b-3322801cb7cc",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5c5a0c873106859cbb6051dd1b3fa72bf1121cd9fd7bbeb635521d8fc5785aff"
+  },
+  "id": "vEYzAVyNZV1i7Gb1",
+  "tags": [
+    {
+      "updatedAt": "2026-03-10T20:20:55.063Z",
+      "createdAt": "2026-03-10T20:20:55.063Z",
+      "id": "WMW53sOXxmD3HMr7",
+      "name": "qualitative-research"
+    },
+    {
+      "updatedAt": "2026-03-10T20:20:55.085Z",
+      "createdAt": "2026-03-10T20:20:55.085Z",
+      "id": "v8mfXdOcQZrbPURP",
+      "name": "pdf-extraction"
+    }
+  ]
+}

@@ -1,0 +1,725 @@
+{
+  "name": "IVA - AI Research Pipeline",
+  "nodes": [
+    {
+      "parameters": {
+        "resource": "chat",
+        "model": "gpt-4o",
+        "prompt": {
+          "messages": [
+            {
+              "role": "system",
+              "content": "=Analyzes these results {{ $json.results }} with respect to their relevancy to our topic: {{ $('On form submission').item.json.Topic }} and subtopics: {{ $('On form submission').item.json.Subtopics }}.\nThen generate an HTML report not any other type of file with he following sections:\n● Title (<h1>)\n● Intro section\n● Sections for each subtopic\n● Bullet points / lists\n● Optional references section "
+            }
+          ]
+        },
+        "options": {},
+        "requestOptions": {}
+      },
+      "name": "Generate HTML Report",
+      "type": "n8n-nodes-base.openAi",
+      "typeVersion": 1,
+      "position": [
+        -400,
+        112
+      ],
+      "id": "3f031ee4-7ba3-4a37-897f-d075b9fe7d0b",
+      "credentials": {
+        "openAiApi": {
+          "id": "erZePXeitb4gfiwQ",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "name": "=Research on: {{ $('On form submission').item.json.Topic }}",
+        "driveId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "My Drive"
+        },
+        "folderId": {
+          "__rl": true,
+          "mode": "list",
+          "value": "root",
+          "cachedResultName": "/ (Root folder)"
+        },
+        "options": {}
+      },
+      "name": "Upload to Drive",
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        720,
+        -32
+      ],
+      "id": "5817ccf9-fa46-4e12-92a1-5c5e726423b3",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CL7T2asQuqtqDyBS",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "1EavypHldEk5MgVVo00VwIE9yX61fzGdZ9IEae6BSnPM",
+          "mode": "list",
+          "cachedResultName": "IVA_RESEARCHER",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1EavypHldEk5MgVVo00VwIE9yX61fzGdZ9IEae6BSnPM/edit?usp=drivesdk"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "gid=0",
+          "mode": "list",
+          "cachedResultName": "Sheet1",
+          "cachedResultUrl": "https://docs.google.com/spreadsheets/d/1EavypHldEk5MgVVo00VwIE9yX61fzGdZ9IEae6BSnPM/edit#gid=0"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "Topic": "={{ $('On form submission').item.json.Topic }}",
+            "Subtopics": "={{ $('On form submission').item.json.Subtopics }}",
+            "Description": "={{ $('On form submission').item.json.Description }}",
+            "Reviewer Email": "={{ $('On form submission').item.json['Email Address'] }}",
+            "TimeStamp": "={{ $('Upload to Drive').item.json.createdTime }}",
+            "Status": "Completed",
+            "Drive link to PDF": "={{ $node[\"Upload to Drive\"].json[\"webViewLink\"] }}",
+            "No. of revisions": "={{ $('Reviewer').isExecuted ? $node[\"Reviewer\"].runIndex + 1 : 0 }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            {
+              "id": "TimeStamp",
+              "displayName": "TimeStamp",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Topic",
+              "displayName": "Topic",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Subtopics",
+              "displayName": "Subtopics",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Description",
+              "displayName": "Description",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Reviewer Email",
+              "displayName": "Reviewer Email",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Drive link to PDF",
+              "displayName": "Drive link to PDF",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "Status",
+              "displayName": "Status",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true
+            },
+            {
+              "id": "No. of revisions",
+              "displayName": "No. of revisions",
+              "required": false,
+              "defaultMatch": false,
+              "display": true,
+              "type": "string",
+              "canBeUsedToMatch": true,
+              "removed": false
+            }
+          ],
+          "attemptToConvertTypes": false,
+          "convertFieldsToString": false
+        },
+        "options": {}
+      },
+      "name": "Log in Sheets",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4,
+      "position": [
+        1152,
+        -32
+      ],
+      "id": "337626be-aadd-41cf-ae4c-7eb35f8af872",
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "ILQr6ZHHAiQE5Bs6",
+          "name": "Google Sheets account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "formTitle": "Private Researcher ",
+        "formDescription": "Give us a topic, subtopics and Brief description of your research interest.",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Topic",
+              "placeholder": "main topic",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Subtopics",
+              "placeholder": "write your subtopics separated by commas"
+            },
+            {
+              "fieldLabel": "Description",
+              "placeholder": "give short description of your research topic"
+            },
+            {
+              "fieldLabel": "Email Address",
+              "placeholder": "Email your research gets sent to",
+              "requiredField": true
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.formTrigger",
+      "typeVersion": 2.5,
+      "position": [
+        -800,
+        112
+      ],
+      "id": "8c88336b-e396-45f8-8fdd-1266abd2e986",
+      "name": "On form submission",
+      "webhookId": "2a29c3e7-f7ba-47bf-8712-5073475b7e6c"
+    },
+    {
+      "parameters": {
+        "query": "=Topic : {{ $json.Topic }}\nSubtopics: {{ $json.Subtopics }}\nContext: {{ $json.Description }}",
+        "options": {}
+      },
+      "type": "@tavily/n8n-nodes-tavily.tavily",
+      "typeVersion": 1,
+      "position": [
+        -608,
+        112
+      ],
+      "id": "8800d42b-7b63-4cae-906e-01c176f38e02",
+      "name": "Search",
+      "credentials": {
+        "tavilyApi": {
+          "id": "bd9m4ZnIdi5RKzmk",
+          "name": "Tavily account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "={{ $('On form submission').item.json['Email Address'] }}",
+        "subject": "=Research Draft Approval:  {{ $('On form submission').item.json.Topic }}",
+        "message": "=<p><strong>Review Instructions:</strong></p>\n<ul>\n<li>In the form below To approve this research, reply with: <code>APPROVED</code></li>\n<li>To request changes, reply starting with: <code>FEEDBACK:</code>\nand then your comments.</li>\n</ul>\n<hr />\n{{ $json['report HTML'] }}",
+        "responseType": "customForm",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Approve",
+              "placeholder": "Write Approved",
+              "defaultValue": "no",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Disapprove",
+              "placeholder": "reply with your feedback",
+              "defaultValue": "no"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        16,
+        112
+      ],
+      "id": "a486f072-a4bc-4422-a9cd-44f6ad375e30",
+      "name": "Send message and wait for response",
+      "webhookId": "7dc7b3d2-eb81-4c71-ad2f-c0a43769ddc2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7wlb7WHMQMm0NONU",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": {
+            "caseSensitive": true,
+            "leftValue": "",
+            "typeValidation": "strict",
+            "version": 3
+          },
+          "conditions": [
+            {
+              "id": "a5ea5c85-a75e-4979-b3b4-0e6a1404999e",
+              "leftValue": "={{ $json.data.Approve }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            },
+            {
+              "id": "350cfe22-dd1e-4a44-901c-756d7752ec06",
+              "leftValue": "={{ $json.data.Approve }}",
+              "rightValue": "yes",
+              "operator": {
+                "type": "string",
+                "operation": "equals"
+              }
+            }
+          ],
+          "combinator": "or"
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2.3,
+      "position": [
+        256,
+        112
+      ],
+      "id": "3c4194b2-d3bb-4c84-a59c-190387a4e6c4",
+      "name": "If"
+    },
+    {
+      "parameters": {
+        "html_content": "={{ $('updated report').item.json.reportHTML || $('Initial report').item.json['report HTML'] }}",
+        "output_format": "file"
+      },
+      "type": "n8n-nodes-htmlcsstopdf.htmlcsstopdf",
+      "typeVersion": 1,
+      "position": [
+        480,
+        -32
+      ],
+      "id": "d990d679-27b3-4b38-a06d-a625b7f59aca",
+      "name": "Convert HTML to PDF",
+      "credentials": {
+        "htmlcsstopdfApi": {
+          "id": "CB3phLeTtJvCjCZW",
+          "name": "HTML to PDF account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "share",
+        "fileId": {
+          "__rl": true,
+          "value": "={{ $json.id }}",
+          "mode": "id"
+        },
+        "permissionsUi": {
+          "permissionsValues": {
+            "role": "reader",
+            "type": "anyone",
+            "allowFileDiscovery": true
+          }
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.googleDrive",
+      "typeVersion": 3,
+      "position": [
+        928,
+        -32
+      ],
+      "id": "d3c0bea3-bd60-4125-950a-a7a8012f94d6",
+      "name": "Share file",
+      "credentials": {
+        "googleDriveOAuth2Api": {
+          "id": "CL7T2asQuqtqDyBS",
+          "name": "Google Drive account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "sendTo": "={{ $('On form submission').item.json['Email Address'] }}",
+        "subject": "=Research Complete: {{ $('On form submission').item.json.Topic }}",
+        "message": "=<p>Your research report is complete ✅</p> <p><strong>Topic:</strong> {{ $('On form submission').item.json.Topic }}</p> <p>You can view the final PDF here:</p> <p><a href=\"{{ $node[\"Upload to Drive\"].json[\"webViewLink\"] }}\">{{ $node[\"Upload to Drive\"].json[\"webViewLink\"] }}</a></p>",
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        1360,
+        -32
+      ],
+      "id": "10b8dd9a-fdbe-4598-854f-3bebcffb513b",
+      "name": "Send a message",
+      "webhookId": "4199aa16-48a1-46c2-b3d5-bfc7c899bcee",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7wlb7WHMQMm0NONU",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "query": "={{ /*n8n-auto-generated-fromAI-override*/ $fromAI('Query', ``, 'string') }}",
+        "options": {}
+      },
+      "type": "@tavily/n8n-nodes-tavily.tavilyTool",
+      "typeVersion": 1,
+      "position": [
+        912,
+        272
+      ],
+      "id": "d08c4834-c720-4951-97c5-44d909c7429a",
+      "name": "Search in Tavily",
+      "credentials": {
+        "tavilyApi": {
+          "id": "bd9m4ZnIdi5RKzmk",
+          "name": "Tavily account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "sendAndWait",
+        "sendTo": "={{ $('On form submission').item.json['Email Address'] }}",
+        "subject": "=Research Draft Approval:  {{ $('On form submission').item.json.Topic }}",
+        "message": "=<p><strong>Review Instructions:</strong></p>\n<ul>\n<li>In the form below To approve this research, reply with: <code>APPROVED</code></li>\n<li>To request changes, reply starting with: <code>FEEDBACK:</code>\nand then your comments.</li>\n</ul>\n<hr />\n{{ $json.reportHTML }}\n",
+        "responseType": "customForm",
+        "formFields": {
+          "values": [
+            {
+              "fieldLabel": "Approve",
+              "placeholder": "Write yes if approved",
+              "requiredField": true
+            },
+            {
+              "fieldLabel": "Feedback",
+              "placeholder": "reply with your feedback",
+              "defaultValue": "no"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.gmail",
+      "typeVersion": 2.2,
+      "position": [
+        384,
+        384
+      ],
+      "id": "d1d22cf7-ad94-4874-b215-ca16a9f0441f",
+      "name": "Submit revised report and wait for response",
+      "webhookId": "7dc7b3d2-eb81-4c71-ad2f-c0a43769ddc2",
+      "credentials": {
+        "gmailOAuth2": {
+          "id": "7wlb7WHMQMm0NONU",
+          "name": "Gmail account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "modelId": {
+          "__rl": true,
+          "value": "gpt-4o",
+          "mode": "list",
+          "cachedResultName": "GPT-4O"
+        },
+        "responses": {
+          "values": [
+            {
+              "content": "=“Here is an existing research report in HTML and feedback from a human reviewer..\nTopic: {{ $('On form submission').item.json.Topic }}\nSubtopics: {{ $('On form submission').item.json.Subtopics }}\nDescription: {{ $('On form submission').item.json.Description }}\nExisting Report (HTML):\n{{ $('Generate HTML Report').item.json.message.content }}\nReviewer Feedback:\n{{ $('Send message and wait for response').item.json.data.Disapprove }}\nPlease revise and improve the HTML report based on the feedback. Return HTML\nonly with the following sections:\nThen generate an HTML report with he following sections:\n● Title (<h1>)\n● Intro section\n● Sections for each subtopic\n● Bullet points / lists\n● Optional references section "
+            },
+            {
+              "role": "system",
+              "content": "You are an expert editor and researcher please revise the report given to you based on the user feedback and use the tavily tool to research further. Return with an HTML file not any other type of file\nonly with the following sections:\nThen generate an HTML report with he following sections:\n● Title (<h1>)\n● Intro section\n● Sections for each subtopic\n● Bullet points / lists\n● Optional references section "
+            }
+          ]
+        },
+        "builtInTools": {},
+        "options": {}
+      },
+      "type": "@n8n/n8n-nodes-langchain.openAi",
+      "typeVersion": 2.1,
+      "position": [
+        560,
+        128
+      ],
+      "id": "2c7c0410-10bb-4aa5-9ec3-3c34bd1437e5",
+      "name": "Reviewer",
+      "credentials": {
+        "openAiApi": {
+          "id": "erZePXeitb4gfiwQ",
+          "name": "OpenAi account"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "ad8f8b88-605d-41c8-8dd0-4b3b1cadee92",
+              "name": "report HTML",
+              "value": "={{ $json.message.content }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        -192,
+        112
+      ],
+      "id": "efc998f4-ae42-485c-aa7e-2cbc1268a17e",
+      "name": "Initial report"
+    },
+    {
+      "parameters": {
+        "assignments": {
+          "assignments": [
+            {
+              "id": "508d087d-b736-4346-b042-5b27b7f9529c",
+              "name": "reportHTML",
+              "value": "={{ $json.output[0].content[0].text }}",
+              "type": "string"
+            }
+          ]
+        },
+        "options": {}
+      },
+      "type": "n8n-nodes-base.set",
+      "typeVersion": 3.4,
+      "position": [
+        704,
+        368
+      ],
+      "id": "df9fff88-1e1e-42ce-a008-a74e7af1e074",
+      "name": "updated report"
+    }
+  ],
+  "pinData": {},
+  "connections": {
+    "Generate HTML Report": {
+      "main": [
+        [
+          {
+            "node": "Initial report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Upload to Drive": {
+      "main": [
+        [
+          {
+            "node": "Share file",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "On form submission": {
+      "main": [
+        [
+          {
+            "node": "Search",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search": {
+      "main": [
+        [
+          {
+            "node": "Generate HTML Report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Send message and wait for response": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "If": {
+      "main": [
+        [
+          {
+            "node": "Convert HTML to PDF",
+            "type": "main",
+            "index": 0
+          }
+        ],
+        [
+          {
+            "node": "Reviewer",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Convert HTML to PDF": {
+      "main": [
+        [
+          {
+            "node": "Upload to Drive",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Share file": {
+      "main": [
+        [
+          {
+            "node": "Log in Sheets",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Log in Sheets": {
+      "main": [
+        [
+          {
+            "node": "Send a message",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Search in Tavily": {
+      "ai_tool": [
+        [
+          {
+            "node": "Reviewer",
+            "type": "ai_tool",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Submit revised report and wait for response": {
+      "main": [
+        [
+          {
+            "node": "If",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Reviewer": {
+      "main": [
+        [
+          {
+            "node": "updated report",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "Initial report": {
+      "main": [
+        [
+          {
+            "node": "Send message and wait for response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    },
+    "updated report": {
+      "main": [
+        [
+          {
+            "node": "Submit revised report and wait for response",
+            "type": "main",
+            "index": 0
+          }
+        ]
+      ]
+    }
+  },
+  "active": true,
+  "settings": {
+    "executionOrder": "v1",
+    "binaryMode": "separate",
+    "availableInMCP": false
+  },
+  "versionId": "afab918f-3272-4ba5-8ede-1806aede2347",
+  "meta": {
+    "templateCredsSetupCompleted": true,
+    "instanceId": "5c5a0c873106859cbb6051dd1b3fa72bf1121cd9fd7bbeb635521d8fc5785aff"
+  },
+  "id": "v3VvBlJCzoUVcCmv",
+  "tags": []
+}
