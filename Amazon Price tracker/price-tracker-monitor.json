@@ -1,0 +1,476 @@
+{
+  "name": "Price Tracker - Monitor",
+  "nodes": [
+    {
+      "parameters": {
+        "rule": {
+          "interval": [
+            {
+              "field": "hours",
+              "hoursInterval": 6
+            }
+          ]
+        }
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000001",
+      "name": "Schedule Trigger",
+      "type": "n8n-nodes-base.scheduleTrigger",
+      "typeVersion": 1.2,
+      "position": [0, 300]
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "list",
+          "cachedResultName": "Products"
+        },
+        "options": {}
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000002",
+      "name": "Sheets - Read All Products",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [220, 300],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Filter to only active products\nconst allProducts = $input.all();\nconst activeProducts = allProducts.filter(item => item.json.active !== 'false' && item.json.url);\n\nif (activeProducts.length === 0) {\n  return [{ json: { skip: true, message: 'No active products to check' } }];\n}\n\nreturn activeProducts;"
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000003",
+      "name": "Filter Active Products",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [440, 300]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "" },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.skip }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "notEquals" }
+            }
+          ]
+        }
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000004",
+      "name": "IF Has Products",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [660, 300]
+    },
+    {
+      "parameters": {
+        "batchSize": 1,
+        "options": {}
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000005",
+      "name": "Loop Over Products",
+      "type": "n8n-nodes-base.splitInBatches",
+      "typeVersion": 3,
+      "position": [880, 260]
+    },
+    {
+      "parameters": {
+        "jsCode": "// Wait 2-5 seconds between requests to avoid rate limiting\nconst delay = Math.floor(Math.random() * 3000) + 2000;\nawait new Promise(resolve => setTimeout(resolve, delay));\n\nconst product = $input.first().json;\nreturn [{ json: product }];"
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000006",
+      "name": "Rate Limit Delay",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1100, 260]
+    },
+    {
+      "parameters": {
+        "method": "GET",
+        "url": "={{ $json.url }}",
+        "sendHeaders": true,
+        "headerParameters": {
+          "parameters": [
+            {
+              "name": "User-Agent",
+              "value": "Mozilla/5.0 (Windows NT 10.0; Win64; x64) AppleWebKit/537.36 (KHTML, like Gecko) Chrome/120.0.0.0 Safari/537.36"
+            },
+            {
+              "name": "Accept",
+              "value": "text/html,application/xhtml+xml,application/xml;q=0.9,image/webp,*/*;q=0.8"
+            },
+            {
+              "name": "Accept-Language",
+              "value": "en-US,en;q=0.5"
+            },
+            {
+              "name": "Accept-Encoding",
+              "value": "gzip, deflate, br"
+            },
+            {
+              "name": "Cache-Control",
+              "value": "no-cache"
+            }
+          ]
+        },
+        "options": {
+          "response": {
+            "response": {
+              "responseFormat": "text",
+              "fullResponse": false
+            }
+          },
+          "timeout": 30000,
+          "redirect": {
+            "redirect": {
+              "followRedirects": true,
+              "maxRedirects": 5
+            }
+          }
+        }
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000007",
+      "name": "HTTP - Fetch Product Page",
+      "type": "n8n-nodes-base.httpRequest",
+      "typeVersion": 4.2,
+      "position": [1320, 260],
+      "onError": "continueRegularOutput",
+      "continueOnFail": true
+    },
+    {
+      "parameters": {
+        "jsCode": "const product = $('Rate Limit Delay').first().json;\nconst response = $input.first().json;\nconst html = typeof response === 'string' ? response : (response.data || response.body || '');\n\nlet currentPrice = null;\n\ntry {\n  // Try multiple Amazon price patterns\n  const pricePatterns = [\n    // Main price display\n    /class=\"a-price-whole\">([\\d,]+)<.*?class=\"a-price-fraction\">(\\d+)/s,\n    // Alternative price format\n    /id=\"priceblock_ourprice\"[^>]*>\\s*\\$([\\d,.]+)/,\n    /id=\"priceblock_dealprice\"[^>]*>\\s*\\$([\\d,.]+)/,\n    // Price span patterns\n    /class=\"a-offscreen\">\\s*\\$([\\d,.]+)/,\n    /\"priceAmount\":\\s*([\\d.]+)/,\n    // Generic price pattern\n    /\\$([\\d]+[.,]\\d{2})/\n  ];\n\n  for (const pattern of pricePatterns) {\n    const match = html.match(pattern);\n    if (match) {\n      if (match[2]) {\n        // Pattern with whole + fraction\n        currentPrice = parseFloat(match[1].replace(/,/g, '') + '.' + match[2]);\n      } else {\n        currentPrice = parseFloat(match[1].replace(/,/g, ''));\n      }\n      if (currentPrice > 0) break;\n    }\n  }\n} catch (e) {\n  // Price extraction failed\n}\n\nconst now = new Date().toISOString();\nconst threshold = parseFloat(product.price_threshold);\nconst isPriceDrop = currentPrice !== null && currentPrice <= threshold;\nconst savings = isPriceDrop ? (threshold - currentPrice).toFixed(2) : '0';\n\nreturn [\n  {\n    json: {\n      product_id: product.id,\n      product_name: product.name,\n      product_url: product.url,\n      threshold: threshold,\n      current_price: currentPrice,\n      previous_price: product.current_price || null,\n      is_price_drop: isPriceDrop,\n      price_found: currentPrice !== null,\n      savings: savings,\n      chat_id: product.user_chat_id,\n      timestamp: now\n    }\n  }\n];"
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000008",
+      "name": "Parse Price",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [1540, 260]
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "" },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.is_price_drop }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000009",
+      "name": "IF Price Drop",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1760, 260]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "=🎉 <b>PRICE DROP ALERT!</b> 🎉\n\n📦 <b>Product:</b> {{ $json.product_name }}\n💰 <b>Current Price:</b> ${{ $json.current_price }}\n🎯 <b>Your Threshold:</b> ${{ $json.threshold }}\n💵 <b>You Save:</b> ${{ $json.savings }}\n\n🛒 <a href=\"{{ $json.product_url }}\">Click here to buy now!</a>\n\n⏰ Checked at: {{ $json.timestamp }}",
+        "additionalFields": {
+          "parse_mode": "HTML",
+          "disable_web_page_preview": false
+        }
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000010",
+      "name": "Telegram - Price Alert",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [2000, 140],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Alerts Log",
+          "mode": "list",
+          "cachedResultName": "Alerts Log"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.timestamp }}",
+            "product_id": "={{ $json.product_id }}",
+            "product_name": "={{ $json.product_name }}",
+            "price_found": "={{ $json.current_price }}",
+            "threshold": "={{ $json.threshold }}",
+            "savings": "={{ $json.savings }}",
+            "chat_id": "={{ $json.chat_id }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "timestamp", "displayName": "timestamp", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "product_id", "displayName": "product_id", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "product_name", "displayName": "product_name", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "price_found", "displayName": "price_found", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "threshold", "displayName": "threshold", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "savings", "displayName": "savings", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "chat_id", "displayName": "chat_id", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000011",
+      "name": "Sheets - Log Alert",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2240, 140],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Price History",
+          "mode": "list",
+          "cachedResultName": "Price History"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "timestamp": "={{ $json.timestamp }}",
+            "product_id": "={{ $json.product_id }}",
+            "product_name": "={{ $json.product_name }}",
+            "price": "={{ $json.current_price }}"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "timestamp", "displayName": "timestamp", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "product_id", "displayName": "product_id", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "product_name", "displayName": "product_name", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "price", "displayName": "price", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000012",
+      "name": "Sheets - Log Price History",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2000, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "list",
+          "cachedResultName": "Products"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.product_id }}",
+            "current_price": "={{ $json.current_price }}",
+            "last_checked": "={{ $json.timestamp }}"
+          },
+          "matchingColumns": ["id"],
+          "schema": [
+            { "id": "id", "displayName": "id", "required": false, "defaultMatch": true, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "current_price", "displayName": "current_price", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "last_checked", "displayName": "last_checked", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false }
+          ]
+        },
+        "options": {}
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000013",
+      "name": "Sheets - Update Product Price",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [2240, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "// Handle case where price couldn't be extracted\nconst data = $input.first().json;\n\nif (!data.price_found) {\n  // Log that we couldn't find the price but don't alert the user\n  console.log(`Could not extract price for: ${data.product_name}`);\n}\n\n// Pass through for the update step\nreturn [{ json: data }];"
+      },
+      "id": "b1b2c3d4-0002-0002-0002-000000000014",
+      "name": "Handle No Price",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [2000, 520]
+    },
+    {
+      "parameters": {},
+      "id": "b1b2c3d4-0002-0002-0002-000000000015",
+      "name": "No Op - Done",
+      "type": "n8n-nodes-base.noOp",
+      "typeVersion": 1,
+      "position": [2480, 300]
+    }
+  ],
+  "connections": {
+    "Schedule Trigger": {
+      "main": [
+        [
+          { "node": "Sheets - Read All Products", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Sheets - Read All Products": {
+      "main": [
+        [
+          { "node": "Filter Active Products", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Filter Active Products": {
+      "main": [
+        [
+          { "node": "IF Has Products", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "IF Has Products": {
+      "main": [
+        [
+          { "node": "Loop Over Products", "type": "main", "index": 0 }
+        ],
+        []
+      ]
+    },
+    "Loop Over Products": {
+      "main": [
+        [
+          { "node": "Rate Limit Delay", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "No Op - Done", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Rate Limit Delay": {
+      "main": [
+        [
+          { "node": "HTTP - Fetch Product Page", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "HTTP - Fetch Product Page": {
+      "main": [
+        [
+          { "node": "Parse Price", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Parse Price": {
+      "main": [
+        [
+          { "node": "IF Price Drop", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "IF Price Drop": {
+      "main": [
+        [
+          { "node": "Telegram - Price Alert", "type": "main", "index": 0 },
+          { "node": "Sheets - Log Price History", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Handle No Price", "type": "main", "index": 0 },
+          { "node": "Sheets - Log Price History", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Telegram - Price Alert": {
+      "main": [
+        [
+          { "node": "Sheets - Log Alert", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Sheets - Log Alert": {
+      "main": [
+        [
+          { "node": "Sheets - Update Product Price", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Handle No Price": {
+      "main": [
+        [
+          { "node": "Sheets - Update Product Price", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Sheets - Log Price History": {
+      "main": [
+        []
+      ]
+    },
+    "Sheets - Update Product Price": {
+      "main": [
+        [
+          { "node": "Loop Over Products", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1",
+    "saveManualExecutions": true,
+    "callerPolicy": "workflowsFromSameOwner"
+  },
+  "tags": [
+    { "name": "price-tracker" },
+    { "name": "monitor" },
+    { "name": "portfolio" }
+  ],
+  "pinData": {}
+}

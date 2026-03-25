@@ -1,0 +1,545 @@
+{
+  "name": "Price Tracker - Telegram Bot",
+  "nodes": [
+    {
+      "parameters": {
+        "updates": ["message"]
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000001",
+      "name": "Telegram Trigger",
+      "type": "n8n-nodes-base.telegramTrigger",
+      "typeVersion": 1.1,
+      "position": [0, 300],
+      "webhookId": "price-tracker-bot-webhook",
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const message = $input.first().json.message || $input.first().json;\nconst chatId = message.chat?.id || message.chat_id;\nconst text = (message.text || '').trim();\nconst firstName = message.from?.first_name || 'User';\n\nlet command = 'unknown';\nlet productName = '';\nlet productUrl = '';\nlet threshold = null;\n\nif (text.startsWith('/add')) {\n  const payload = text.substring(4).trim();\n  const parts = payload.split('|').map(s => s.trim());\n  if (parts.length >= 3 && parts[0] && parts[1] && !isNaN(parseFloat(parts[2]))) {\n    productName = parts[0];\n    productUrl = parts[1];\n    threshold = parseFloat(parts[2]);\n    command = 'add_product';\n  } else {\n    command = 'invalid_format';\n  }\n} else if (text === '/list') {\n  command = 'list_products';\n} else if (text.startsWith('/remove')) {\n  const productId = text.substring(7).trim();\n  if (productId) {\n    productName = productId;\n    command = 'remove_product';\n  } else {\n    command = 'invalid_format';\n  }\n} else if (text === '/help' || text === '/start') {\n  command = 'help';\n} else {\n  command = 'unknown';\n}\n\nconst now = new Date().toISOString();\nconst productId = productName\n  ? productName.toLowerCase().replace(/[^a-z0-9]+/g, '_') + '_' + Date.now()\n  : '';\n\nreturn [\n  {\n    json: {\n      command,\n      chat_id: String(chatId),\n      user_name: firstName,\n      product_name: productName,\n      product_url: productUrl,\n      product_id: productId,\n      threshold,\n      raw_text: text,\n      timestamp: now\n    }\n  }\n];"
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000002",
+      "name": "Parse Command",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [220, 300]
+    },
+    {
+      "parameters": {
+        "rules": {
+          "values": [
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "add_product",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Add Product"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "list_products",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "List Products"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "remove_product",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Remove Product"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "help",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Help"
+            },
+            {
+              "conditions": {
+                "options": { "caseSensitive": true, "leftValue": "" },
+                "conditions": [
+                  {
+                    "leftValue": "={{ $json.command }}",
+                    "rightValue": "invalid_format",
+                    "operator": { "type": "string", "operation": "equals" }
+                  }
+                ]
+              },
+              "renameOutput": true,
+              "outputKey": "Invalid Format"
+            }
+          ]
+        },
+        "options": {
+          "fallbackOutput": "extra"
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000003",
+      "name": "Route Command",
+      "type": "n8n-nodes-base.switch",
+      "typeVersion": 3,
+      "position": [460, 300]
+    },
+    {
+      "parameters": {
+        "operation": "append",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "list",
+          "cachedResultName": "Products"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.product_id }}",
+            "name": "={{ $json.product_name }}",
+            "url": "={{ $json.product_url }}",
+            "price_threshold": "={{ $json.threshold }}",
+            "current_price": "",
+            "last_checked": "",
+            "user_chat_id": "={{ $json.chat_id }}",
+            "active": "true"
+          },
+          "matchingColumns": [],
+          "schema": [
+            { "id": "id", "displayName": "id", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "name", "displayName": "name", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "url", "displayName": "url", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "price_threshold", "displayName": "price_threshold", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "current_price", "displayName": "current_price", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "last_checked", "displayName": "last_checked", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false },
+            { "id": "user_chat_id", "displayName": "user_chat_id", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "active", "displayName": "active", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000004",
+      "name": "Sheets - Add Product",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [720, 0],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Parse Command').item.json.chat_id }}",
+        "text": "=✅ *Product Added!*\n\n📦 *Product:* {{ $('Parse Command').item.json.product_name }}\n💰 *Threshold:* ${{ $('Parse Command').item.json.threshold }}\n🔗 *URL:* {{ $('Parse Command').item.json.product_url }}\n\nI'll check prices every 6 hours and alert you when the price drops below your threshold.\n\nUse /list to see all your tracked products.",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000005",
+      "name": "Telegram - Confirm Add",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [960, 0],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "list",
+          "cachedResultName": "Products"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000006",
+      "name": "Sheets - Read Products",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [720, 200],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const allProducts = $input.all();\nconst chatId = $('Parse Command').first().json.chat_id;\n\n// Filter products for this user that are active\nconst userProducts = allProducts.filter(item => {\n  return String(item.json.user_chat_id) === String(chatId) &&\n         item.json.active !== 'false';\n});\n\nif (userProducts.length === 0) {\n  return [\n    {\n      json: {\n        chat_id: chatId,\n        message: \"📭 *No products tracked yet.*\\n\\nUse /add to start tracking a product:\\n`/add Product Name | URL | Price`\\n\\nExample:\\n`/add Sony WH-1000XM5 | https://amazon.com/dp/B0B5XJ3K9L | 299`\"\n      }\n    }\n  ];\n}\n\nlet message = '📊 *Your Tracked Products*\\n\\n';\n\nuserProducts.forEach((p, i) => {\n  const product = p.json;\n  const currentPrice = product.current_price\n    ? `$${product.current_price}`\n    : 'Not checked yet';\n  const threshold = `$${product.price_threshold}`;\n  const lastChecked = product.last_checked || 'Never';\n  \n  let status = '⏳ Monitoring';\n  if (product.current_price) {\n    const cp = parseFloat(product.current_price);\n    const th = parseFloat(product.price_threshold);\n    if (cp <= th) {\n      status = '🔔 BELOW THRESHOLD';\n    } else {\n      const diff = ((cp - th) / th * 100).toFixed(1);\n      status = `📈 ${diff}% above target`;\n    }\n  }\n  \n  message += `*${i + 1}. ${product.name}*\\n`;\n  message += `   🏷️ ID: \\`${product.id}\\`\\n`;\n  message += `   💰 Threshold: ${threshold} | Current: ${currentPrice}\\n`;\n  message += `   📍 Status: ${status}\\n`;\n  message += `   🕐 Last Checked: ${lastChecked}\\n`;\n  message += `   🔗 [View Product](${product.url})\\n\\n`;\n});\n\nmessage += `_Total: ${userProducts.length} product(s)_\\n`;\nmessage += `\\nTo remove a product, use:\\n\\`/remove [product_id]\\``;\n\nreturn [\n  {\n    json: {\n      chat_id: chatId,\n      message: message\n    }\n  }\n];"
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000007",
+      "name": "Format Product List",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 200]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000008",
+      "name": "Telegram - Send List",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1200, 200],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "operation": "read",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "list",
+          "cachedResultName": "Products"
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000009",
+      "name": "Sheets - Lookup Product",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [720, 400],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "jsCode": "const allProducts = $input.all();\nconst chatId = $('Parse Command').first().json.chat_id;\nconst targetId = $('Parse Command').first().json.product_name; // product_id stored here\n\n// Find the product matching the ID and belonging to this user\nconst match = allProducts.find(item => {\n  return String(item.json.id) === String(targetId) &&\n         String(item.json.user_chat_id) === String(chatId);\n});\n\nif (!match) {\n  return [\n    {\n      json: {\n        found: false,\n        chat_id: chatId,\n        message: `❌ *Product not found.*\\n\\nNo product with ID \\`${targetId}\\` was found in your tracked list.\\n\\nUse /list to see your products and their IDs.`\n      }\n    }\n  ];\n}\n\n// We'll soft-delete by marking active = false\nreturn [\n  {\n    json: {\n      found: true,\n      chat_id: chatId,\n      product_id: match.json.id,\n      product_name: match.json.name,\n      row_number: match.json.row_number,\n      message: `🗑️ *Product Removed!*\\n\\n*${match.json.name}* has been removed from tracking.\\n\\nUse /list to see your remaining products.`\n    }\n  }\n];"
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000010",
+      "name": "Find Product to Remove",
+      "type": "n8n-nodes-base.code",
+      "typeVersion": 2,
+      "position": [960, 400]
+    },
+    {
+      "parameters": {
+        "operation": "update",
+        "documentId": {
+          "__rl": true,
+          "value": "YOUR_SPREADSHEET_ID",
+          "mode": "id"
+        },
+        "sheetName": {
+          "__rl": true,
+          "value": "Products",
+          "mode": "list",
+          "cachedResultName": "Products"
+        },
+        "columns": {
+          "mappingMode": "defineBelow",
+          "value": {
+            "id": "={{ $json.product_id }}",
+            "active": "false"
+          },
+          "matchingColumns": ["id"],
+          "schema": [
+            { "id": "id", "displayName": "id", "required": false, "defaultMatch": true, "display": true, "type": "string", "canBeUsedToMatch": true },
+            { "id": "active", "displayName": "active", "required": false, "defaultMatch": false, "display": true, "type": "string", "canBeUsedToMatch": false }
+          ]
+        },
+        "options": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000011",
+      "name": "Sheets - Soft Delete",
+      "type": "n8n-nodes-base.googleSheets",
+      "typeVersion": 4.5,
+      "position": [1200, 350],
+      "credentials": {
+        "googleSheetsOAuth2Api": {
+          "id": "GOOGLE_SHEETS_CREDENTIAL_ID",
+          "name": "Google Sheets OAuth2"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $('Find Product to Remove').item.json.chat_id }}",
+        "text": "={{ $('Find Product to Remove').item.json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000012",
+      "name": "Telegram - Confirm Remove",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1440, 350],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "conditions": {
+          "options": { "caseSensitive": true, "leftValue": "" },
+          "conditions": [
+            {
+              "leftValue": "={{ $json.found }}",
+              "rightValue": true,
+              "operator": { "type": "boolean", "operation": "equals" }
+            }
+          ]
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000013",
+      "name": "IF Product Found",
+      "type": "n8n-nodes-base.if",
+      "typeVersion": 2,
+      "position": [1200, 460]
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "={{ $json.message }}",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000014",
+      "name": "Telegram - Not Found",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [1440, 520],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "🤖 *Price Tracker Bot - Help*\n\n*Commands:*\n\n📌 `/add Name | URL | Price`\nAdd a product to track.\n_Example:_\n`/add Sony WH-1000XM5 | https://amazon.com/dp/B0B5XJ3K9L | 299`\n\n📋 `/list`\nView all your tracked products.\n\n🗑️ `/remove [product_id]`\nRemove a product (get the ID from /list).\n\nℹ️ `/help`\nShow this help message.\n\n*How it works:*\nI check prices every 6 hours. When a product's price drops below your threshold, I'll send you an alert with a direct link to buy.\n\n*Tips:*\n• Use the exact Amazon product URL\n• Set realistic thresholds based on price history\n• Track up to 20 products at a time",
+        "additionalFields": {
+          "parse_mode": "Markdown",
+          "disable_web_page_preview": true
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000015",
+      "name": "Telegram - Help",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [720, 620],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "❌ *Invalid Format*\n\nPlease use this format:\n`/add Product Name | URL | Threshold`\n\n*Example:*\n`/add MacBook Pro | https://amazon.com/dp/B0CHX2F5B8 | 1499`\n\nMake sure to:\n• Separate each part with the `|` symbol\n• Include a valid URL\n• Set a numeric price threshold\n\nType /help for full instructions.",
+        "additionalFields": {
+          "parse_mode": "Markdown"
+        }
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000016",
+      "name": "Telegram - Invalid Format",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [720, 780],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    },
+    {
+      "parameters": {
+        "chatId": "={{ $json.chat_id }}",
+        "text": "🤔 I didn't recognize that command.\n\nType /help to see available commands.",
+        "additionalFields": {}
+      },
+      "id": "a1b2c3d4-0001-0001-0001-000000000017",
+      "name": "Telegram - Unknown Command",
+      "type": "n8n-nodes-base.telegram",
+      "typeVersion": 1.2,
+      "position": [720, 940],
+      "credentials": {
+        "telegramApi": {
+          "id": "TELEGRAM_CREDENTIAL_ID",
+          "name": "Telegram Bot API"
+        }
+      }
+    }
+  ],
+  "connections": {
+    "Telegram Trigger": {
+      "main": [
+        [
+          { "node": "Parse Command", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Parse Command": {
+      "main": [
+        [
+          { "node": "Route Command", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Route Command": {
+      "main": [
+        [
+          { "node": "Sheets - Add Product", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Sheets - Read Products", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Sheets - Lookup Product", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Telegram - Help", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Telegram - Invalid Format", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Telegram - Unknown Command", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Sheets - Add Product": {
+      "main": [
+        [
+          { "node": "Telegram - Confirm Add", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Sheets - Read Products": {
+      "main": [
+        [
+          { "node": "Format Product List", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Format Product List": {
+      "main": [
+        [
+          { "node": "Telegram - Send List", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Sheets - Lookup Product": {
+      "main": [
+        [
+          { "node": "Find Product to Remove", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Find Product to Remove": {
+      "main": [
+        [
+          { "node": "IF Product Found", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "IF Product Found": {
+      "main": [
+        [
+          { "node": "Sheets - Soft Delete", "type": "main", "index": 0 }
+        ],
+        [
+          { "node": "Telegram - Not Found", "type": "main", "index": 0 }
+        ]
+      ]
+    },
+    "Sheets - Soft Delete": {
+      "main": [
+        [
+          { "node": "Telegram - Confirm Remove", "type": "main", "index": 0 }
+        ]
+      ]
+    }
+  },
+  "active": false,
+  "settings": {
+    "executionOrder": "v1"
+  },
+  "tags": [
+    { "name": "price-tracker" },
+    { "name": "telegram-bot" },
+    { "name": "portfolio" }
+  ],
+  "pinData": {}
+}
